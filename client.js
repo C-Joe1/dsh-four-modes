@@ -35,7 +35,7 @@ window.__ModuleLoader__.load({
 
     /** Popup sizing constants used to clamp and flip the menu inside the viewport. */
     const MENU_WIDTH = 288
-    const MENU_EST_HEIGHT = 250
+    const MENU_EST_HEIGHT = 480
 
     /** localStorage key for per-mode model memory (versioned so a shape change is safe). */
     const MODELS_KEY = 'dsh-four-modes.models.v1'
@@ -157,6 +157,22 @@ window.__ModuleLoader__.load({
       },
     ]
 
+    /** Native-localized copy for roster rows whose name is only a raw id. */
+    const LOCALIZED_ROSTER_ROWS = {
+      chat: {
+        zh: '聊天模式',
+        en: 'Chat mode',
+        zhHint: '接近 DeepSeek 网页端的对话体验：按需联网搜索、阅读链接后作答。不读写文件，也不运行命令。',
+        enHint: 'A conversation close to DeepSeek Chat on the web. It searches the web and reads links as needed, and does not read or change files or run commands.',
+      },
+    }
+
+    /** Localized copy for a roster row that ships without translated name/description. */
+    function localizedRowOf(row) {
+      const id = String(row?.id ?? '').toLowerCase()
+      return LOCALIZED_ROSTER_ROWS[id]
+    }
+
     /** True when the page language is Chinese. */
     function isZh() {
       try {
@@ -193,6 +209,8 @@ window.__ModuleLoader__.load({
      * @returns the localized display name.
      */
     function nameOf(row) {
+      const localized = localizedRowOf(row)
+      if (localized !== undefined) return pick(localized.zh, localized.en)
       if (typeof row?.name === 'string' && row.name !== '') return row.name
       const fallback = fallbackOf(row)
       if (fallback !== undefined) return pick(fallback.zh, fallback.en)
@@ -205,6 +223,8 @@ window.__ModuleLoader__.load({
      * @returns the localized hint.
      */
     function hintOf(row) {
+      const localized = localizedRowOf(row)
+      if (localized !== undefined) return pick(localized.zhHint, localized.enHint)
       if (typeof row?.description === 'string' && row.description !== '') return row.description
       const fallback = fallbackOf(row)
       if (fallback !== undefined) return pick(fallback.zhHint, fallback.enHint)
@@ -264,25 +284,46 @@ window.__ModuleLoader__.load({
       return fallback !== undefined && fallback.match.includes(wanted)
     }
 
+    // The native agent-preset icon, shared by every mode on the composer chip.
+    const PRESET_ICON_SVG = "<svg width=\"16\" height=\"16\" xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 16 16\" fill=\"none\" stroke-width=\"1\"><path d=\"M6.51867 12.3282C7.29816 12.6011 8.16475 12.6514 9.02269 12.4216C9.57879 12.2726 10.0784 12.0185 10.5087 11.6888C10.7819 12.0555 11.1606 12.3304 11.5913 12.4805C10.9688 13.029 10.2149 13.4478 9.35911 13.6771C8.13946 14.0038 6.90632 13.8971 5.82126 13.4533C6.15821 13.1562 6.4021 12.7652 6.51867 12.3282ZM9.17629 2.89409C11.1101 3.34433 12.739 4.81872 13.2889 6.87043C13.4219 7.3665 13.4811 7.8649 13.4774 8.35466C13.0924 8.13213 12.6422 8.01837 12.1741 8.05276L12.1711 8.05257C12.1539 7.77199 12.109 7.48889 12.0334 7.20684C11.6363 5.72533 10.5048 4.6372 9.13549 4.22844C9.25559 3.87667 9.29214 3.49087 9.22309 3.09892C9.2108 3.02922 9.19451 2.96108 9.17629 2.89409ZM4.7311 3.89107L4.78302 4.11879C4.87648 4.4488 5.04146 4.74263 5.25579 4.98896C3.98078 6.01355 3.35848 7.72904 3.8089 9.41059C3.81828 9.44559 3.82866 9.48025 3.83885 9.51479C3.38217 9.61268 2.98548 9.84137 2.68107 10.1556C2.63414 10.022 2.5897 9.88632 2.55244 9.74726C1.93301 7.43489 2.86717 5.07173 4.71504 3.76697L4.7311 3.89107Z\" fill=\"currentColor\"></path><path vector-effect=\"non-scaling-stroke\" d=\"M7.99136 5.28105C8.87501 5.28105 9.59136 4.56471 9.59136 3.68105C9.59136 2.7974 8.87501 2.08105 7.99136 2.08105C7.1077 2.08105 6.39136 2.7974 6.39136 3.68105C6.39136 4.56471 7.1077 5.28105 7.99136 5.28105Z\" stroke=\"currentColor\"></path><path vector-effect=\"non-scaling-stroke\" d=\"M3.94009 12.9417C4.82374 12.9417 5.54009 12.2254 5.54009 11.3417C5.54009 10.458 4.82374 9.7417 3.94009 9.7417C3.05643 9.7417 2.34009 10.458 2.34009 11.3417C2.34009 12.2254 3.05643 12.9417 3.94009 12.9417Z\" stroke=\"currentColor\"></path><path vector-effect=\"non-scaling-stroke\" d=\"M12.0851 12.9417C12.9688 12.9417 13.6851 12.2254 13.6851 11.3417C13.6851 10.458 12.9688 9.7417 12.0851 9.7417C11.2015 9.7417 10.4851 10.458 10.4851 11.3417C10.4851 12.2254 11.2015 12.9417 12.0851 12.9417Z\" stroke=\"currentColor\"></path></svg>"
+    const CHEVRON_ICON_SVG = "<svg width=\"12\" height=\"12\" xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"1 1 14 14\" fill=\"none\" stroke-width=\"1\"><path vector-effect=\"non-scaling-stroke\" d=\"M4 6L7.29289 9.29289C7.68342 9.68342 8.31658 9.68342 8.70711 9.29289L12 6\" stroke=\"currentColor\"></path></svg>"
+
     /** Stylesheet installed once per page and removed with the plugin. */
     const STYLE_ID = 'dsh-four-modes/styles'
     const CSS = `
-      .dshfm-anchor { display: inline-flex; align-items: center; }
-      .dshfm-chip {
-        display: inline-flex; align-items: center; gap: 5px;
-        height: 28px; padding: 0 8px; border: none;
-        border-radius: var(--dsw-radius-sm, 6px);
-        background: var(--dsw-alias-state-business-tertiary, #eef4ff);
-        color: var(--dsw-alias-state-business-primary, #1677ff);
-        font-size: 13px; font-weight: 600; line-height: 1;
-        cursor: pointer; transition: background 120ms ease, opacity 120ms ease;
-        white-space: nowrap; max-width: 180px;
+      .dshfm-dock-row {
+        position: relative; left: 4px;
+        box-sizing: border-box; display: flex; align-items: center; gap: 6px;
+        flex-wrap: wrap;
+        /* Match the input card's own width and centering, so the first chip's left edge lines up with the card edge. */
+        width: calc(100% - var(--dsh-composer-side-clearance, 0px) * 2);
+        max-width: var(--dsh-composer-card-max-width, 100%);
+        margin: 0 auto 5px; padding: 0;
+        min-width: 0;
       }
-      .dshfm-chip:hover:not(:disabled) { background: color-mix(in srgb, var(--dsw-alias-state-business-tertiary, #eef4ff), var(--dsw-alias-state-business-primary, #1677ff) 10%); }
+      .dshfm-anchor { display: inline-flex; align-items: center; min-width: 0; }
+      .dshfm-chip {
+        display: inline-flex; align-items: center; gap: 6px;
+        height: 32px; padding: 0 10px;
+        border: 1px solid var(--dsw-alias-border-l2, var(--dsw-alias-border-secondary, rgba(127, 127, 127, 0.28)));
+        border-radius: 8px;
+        background: var(--dsw-alias-bg-layer-1, var(--dsw-alias-bg-elevated, #1f1f1f));
+        color: var(--dsw-alias-label-primary, #e5e5e5);
+        font-size: 13px; font-weight: 500; line-height: 20px;
+        cursor: pointer; transition: background 120ms ease, border-color 120ms ease, opacity 120ms ease;
+        white-space: nowrap; max-width: 260px;
+      }
+      .dshfm-chip:hover:not(:disabled), .dshfm-chip[aria-expanded="true"] {
+        background: var(--dsw-alias-interactive-bg-hover, rgba(127, 127, 127, 0.18));
+        border-color: var(--dsw-alias-border-l3, var(--dsw-alias-border-l2, rgba(127, 127, 127, 0.35)));
+      }
+      .dshfm-chip:focus-visible { outline: 2px solid var(--dsw-focus-ring-color, var(--dsw-alias-state-business-primary)); outline-offset: 2px; }
       .dshfm-chip:disabled { cursor: default; opacity: 0.55; }
-      .dshfm-chip-glyph { font-size: 13px; opacity: 0.9; }
-      .dshfm-chip-name { overflow: hidden; text-overflow: ellipsis; }
-      .dshfm-caret { font-size: 9px; opacity: 0.8; }
+      .dshfm-chip-glyph { flex: none; display: inline-flex; align-items: center; justify-content: center; width: 16px; height: 16px; color: var(--dsw-alias-label-primary, #e5e5e5); }
+      .dshfm-chip-glyph svg { display: block; width: 16px; height: 16px; }
+      .dshfm-chip-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+      .dshfm-caret { flex: none; display: inline-flex; align-items: center; justify-content: center; width: 12px; height: 12px; color: var(--dsw-alias-label-tertiary, var(--dsw-alias-label-secondary, #9ca3af)); }
+      .dshfm-caret svg { display: block; width: 12px; height: 12px; }
       .dshfm-menu {
         position: fixed; z-index: 2147483000; width: 280px; max-width: min(280px, calc(100vw - 16px));
         padding: 4px; border-radius: 8px; overflow-y: auto;
@@ -292,18 +333,17 @@ window.__ModuleLoader__.load({
         font-size: 13px; color: var(--dsw-alias-label-primary, #1f1f1f);
       }
       .dshfm-item {
-        display: flex; gap: 8px; align-items: flex-start; width: 100%;
-        padding: 7px 8px; border: none; border-radius: 6px;
+        display: flex; align-items: flex-start; width: 100%;
+        padding: 6px 8px; border: none; border-radius: 6px;
         background: transparent; color: inherit; text-align: left; cursor: pointer;
         font-size: 13px;
       }
-      .dshfm-item:hover:not(:disabled) { background: var(--dsw-alias-bg-secondary, #f5f5f5); }
+      .dshfm-item:hover:not(:disabled) { background: color-mix(in srgb, currentColor 14%, transparent); }
       .dshfm-item:disabled { cursor: default; opacity: 0.55; }
       .dshfm-item[data-active="true"] { background: var(--dsw-alias-state-business-tertiary, #eef4ff); }
-      .dshfm-item-glyph { flex: none; width: 16px; text-align: center; opacity: 0.85; }
       .dshfm-item-main { flex: 1 1 auto; min-width: 0; }
       .dshfm-item-name { font-weight: 600; }
-      .dshfm-item-hint { font-size: 11px; opacity: 0.66; margin-top: 2px; line-height: 1.35; }
+      .dshfm-item-hint { font-size: 12px; color: var(--dsw-alias-label-caption, rgba(127, 127, 127, 0.95)); margin-top: 2px; line-height: 16px; }
       .dshfm-item-check { flex: none; width: 14px; text-align: center; opacity: 0.9; }
       .dshfm-status {
         margin: 2px 6px 6px; padding: 4px 6px; border-radius: 4px;
@@ -371,6 +411,11 @@ window.__ModuleLoader__.load({
           return typeof value === 'string' && value !== '' ? value : undefined
         })
         const running = useSessions((state) => (state === undefined ? false : state.byId?.[sessionId]?.running === true))
+        // The new-session hero already has the native preset picker; keep this chip for started conversations only.
+        const showInComposer = useSessions((state) => {
+          const values = state === undefined ? undefined : state.byId?.[sessionId]?.projectionValues
+          return values?.sessionListMetadata?.blank === false
+        })
 
         const [rows, setRows] = useState(null)
         const [open, setOpen] = useState(false)
@@ -436,7 +481,20 @@ window.__ModuleLoader__.load({
               if (cancelled || !aliveRef.current) return
               if (result !== undefined && result.ok === true) {
                 const presets = Array.isArray(result.value?.presets) ? result.value.presets : []
-                setRows(orderRows(presets.filter((row) => row !== null && typeof row === 'object' && typeof row.broken !== 'string')))
+                // Keep the roster's own order so the menu mirrors the app's preset list.
+                const usable = presets.filter((row) => row !== null && typeof row === 'object' && typeof row.broken !== 'string')
+                // Like the native menu, fold legacy alias rows when the current preset with the same base name exists.
+                const legacySuffix = /（历史兼容\s*[·・]\s*[^）]+）\s*$/
+                const baseName = (row) => {
+                  const name = typeof row?.name === 'string' ? row.name.trim() : ''
+                  const match = name.match(legacySuffix)
+                  return match === null ? undefined : name.slice(0, match.index).trim()
+                }
+                setRows(usable.filter((row) => {
+                  const base = baseName(row)
+                  if (base === undefined) return true
+                  return !usable.some((other) => other !== row && typeof other?.name === 'string' && other.name.trim() === base)
+                }))
               } else if (result !== undefined && result.error?.code === 'gateway/invocation-unavailable') {
                 setRows([])
               }
@@ -473,7 +531,10 @@ window.__ModuleLoader__.load({
 
         const effectiveRows = rows !== null && rows.length > 0 ? rows : FALLBACK_MODES.map((mode) => ({ id: mode.id, name: pick(mode.zh, mode.en) }))
         const effectiveId = picked !== undefined ? picked : liveId
-        const currentRow = effectiveRows.find((row) => matchesMode(row, effectiveId)) ?? effectiveRows[0]
+        const currentRow =
+          effectiveRows.find((row) => matchesMode(row, effectiveId)) ??
+          effectiveRows.find((row) => effectiveId !== undefined && String(row.id) === String(effectiveId)) ??
+          (typeof effectiveId === 'string' && effectiveId !== '' ? { id: effectiveId, name: effectiveId } : effectiveRows[0])
 
         // Learn the user's per-mode model choice: when the live model changes
         // without this plugin initiating it, remember it for the active mode.
@@ -604,8 +665,9 @@ window.__ModuleLoader__.load({
           }
         }
 
+        if (!showInComposer) return null
+
         const disabled = sessionId === undefined || running || busy
-        const glyph = glyphOf(currentRow)
         const label = nameOf(currentRow)
 
         /**
@@ -629,7 +691,7 @@ window.__ModuleLoader__.load({
         const chipTitle =
           (running
             ? pick('任务执行中，结束后可切换模式', 'Task running — switch after the turn ends')
-            : pick('切换本任务的 Agent 模式（标准 / PTC / 极简 / 创造）', 'Switch this task’s agent mode')) +
+            : pick('切换本任务的 Agent 预设', 'Switch this task’s agent preset')) +
           (error === null ? '' : `\n${error}`)
 
         // The chip is deliberately static: no color flash, no text swap. The
@@ -646,9 +708,9 @@ window.__ModuleLoader__.load({
             'aria-expanded': open ? 'true' : 'false',
             'aria-label': pick(`当前模式：${label}，点击切换`, `Current mode: ${label}, click to switch`),
           },
-          h('span', { className: 'dshfm-chip-glyph', 'aria-hidden': 'true' }, glyph),
+          h('span', { className: 'dshfm-chip-glyph', 'aria-hidden': 'true', dangerouslySetInnerHTML: { __html: PRESET_ICON_SVG } }),
           h('span', { className: 'dshfm-chip-name' }, label),
-          h('span', { className: 'dshfm-caret', 'aria-hidden': 'true' }, '\u25be'),
+          h('span', { className: 'dshfm-caret', 'aria-hidden': 'true', dangerouslySetInnerHTML: { __html: CHEVRON_ICON_SVG } }),
         )
 
         // Static status shown inside the menu (the chip never flashes). Success is
@@ -679,7 +741,6 @@ window.__ModuleLoader__.load({
                     disabled: busy,
                     onClick: () => switchTo(id),
                   },
-                  h('span', { className: 'dshfm-item-glyph', 'aria-hidden': 'true' }, glyphOf(row)),
                   h(
                     'span',
                     { className: 'dshfm-item-main' },
@@ -705,19 +766,40 @@ window.__ModuleLoader__.load({
       // unless it is declared here (that was the "click does nothing" bug).
       // `remote.session` is read lazily because it is only needed for the
       // optional per-mode model memory.
-      inject: ['slots', 'remote', 'remote.commands'],
+      inject: ['slots', 'remote', 'remote.commands', 'remote.agentPresets'],
       apply(ctx) {
-        ctx.slots.inject('conversation.input.left', () =>
+        const Control = createControl(ctx)
+        function DockRow(props) {
+          const useSessions = props.useSessions
+          const sessionId = props.sessionId
+          const show = typeof useSessions === 'function'
+            ? useSessions((state) => {
+                const values = state === undefined ? undefined : state.byId?.[sessionId]?.projectionValues
+                return values?.sessionListMetadata?.blank === false
+              })
+            : true
+          const [, setRevision] = React.useState(0)
+          React.useEffect(() => {
+            const bump = () => setRevision((n) => n + 1)
+            window.addEventListener('dsh:workspace-move-control-changed', bump)
+            return () => window.removeEventListener('dsh:workspace-move-control-changed', bump)
+          }, [])
+          if (!show) return null
+          const MoveControl = window.__dshWorkspaceMoveControl
+          return h('div', { className: 'dshfm-dock-row' },
+            MoveControl ? h(MoveControl, { key: 'workspace-move', sessionId }) : null,
+            h(Control, props),
+          )
+        }
+        ctx.slots.inject('conversation.input.dock', () =>
           ctx.slots.register(
             {
-              // `name` selects the target slot; `id` is this entry's cell key
-              // (the slot system rejects a registration missing either one).
-              name: 'conversation.input.left',
+              name: 'conversation.input.dock',
               id: 'four-modes',
-              order: 10,
+              order: 5,
               inject: (sessionId) => ({ sessionId }),
             },
-            createControl(ctx),
+            DockRow,
           ),
         )
       },
