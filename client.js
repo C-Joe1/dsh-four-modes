@@ -25,13 +25,16 @@ window.__ModuleLoader__.load({
      * so a composer ancestor with transform/overflow cannot clip it. Falls back
      * to inline rendering when the portal is unavailable.
      */
-    let createPortal = (node) => node
+    let portalInto = null
     try {
       const ReactDOM = require('react-dom')
-      if (ReactDOM !== null && typeof ReactDOM.createPortal === 'function') createPortal = (node) => ReactDOM.createPortal(node, document.body)
+      if (ReactDOM !== null && typeof ReactDOM.createPortal === 'function') portalInto = (node, container) => ReactDOM.createPortal(node, container)
     } catch {
-      // Inline fallback: the popup still renders inside the composer.
+      // Inline fallback: popups and the standalone dock still render inside the composer.
     }
+    let createPortal = portalInto === null ? (node) => node : (node) => portalInto(node, document.body)
+    const useIsoLayoutEffect = typeof React.useLayoutEffect === 'function' ? React.useLayoutEffect : React.useEffect
+    const ITEMS_SLOT = 'c-joe1.composer-dock-row.items'
 
     /** Popup sizing constants used to clamp and flip the menu inside the viewport. */
     const MENU_WIDTH = 288
@@ -291,17 +294,24 @@ window.__ModuleLoader__.load({
     /** Stylesheet installed once per page and removed with the plugin. */
     const STYLE_ID = 'dsh-four-modes/styles'
     const CSS = `
-      .dshfm-dock-row {
-        position: relative; left: 4px;
-        box-sizing: border-box; display: flex; align-items: center; gap: 6px;
-        flex-wrap: wrap;
-        /* Match the input card's own width and centering, so the first chip's left edge lines up with the card edge. */
+      .dshfm-anchor { display: inline-flex; align-items: center; min-width: 0; flex: 0 0 auto; }
+      .dshfm-solo-anchor { display: none !important; }
+      .dshfm-solo-row {
+        position: relative; left: 4px; box-sizing: border-box; display: block; flex: none;
+        height: 32px;
         width: calc(100% - var(--dsh-composer-side-clearance, 0px) * 2);
         max-width: var(--dsh-composer-card-max-width, 100%);
-        margin: 0 auto 5px; padding: 0;
-        min-width: 0;
+        margin: 0 auto 5px; padding: 0; min-width: 0;
       }
-      .dshfm-anchor { display: inline-flex; align-items: center; min-width: 0; }
+      .dshfm-solo-row--inline { margin-bottom: -1px; }
+      .dshfm-solo-row--empty { height: 0; margin: 0; overflow: hidden; pointer-events: none; }
+      .dshfm-solo-viewport {
+        box-sizing: border-box; display: flex; flex-direction: row; flex-wrap: nowrap;
+        align-items: center; gap: 6px; width: 100%; height: 32px; min-width: 0;
+        overflow-x: auto; overflow-y: hidden; scrollbar-width: none; -ms-overflow-style: none;
+      }
+      .dshfm-solo-viewport::-webkit-scrollbar { display: none; width: 0; height: 0; }
+      .dshfm-solo-viewport > * { flex: 0 0 auto; }
       .dshfm-chip {
         display: inline-flex; align-items: center; gap: 6px;
         height: 32px; padding: 0 10px;
@@ -377,6 +387,198 @@ window.__ModuleLoader__.load({
       document.head.appendChild(node)
       return () => {
         node.remove()
+      }
+    }
+
+    /** Subscribe to whether the shared row plugin has declared its child slot. */
+    function useSharedRowDeclared(ctx) {
+      const [declared, setDeclared] = React.useState(() => {
+        try { return typeof ctx.slots.spec === 'function' && ctx.slots.spec(ITEMS_SLOT) !== undefined } catch { return false }
+      })
+      React.useEffect(() => {
+        let active = true
+        const sync = () => {
+          if (!active) return
+          let next = false
+          try { next = typeof ctx.slots.spec === 'function' && ctx.slots.spec(ITEMS_SLOT) !== undefined } catch {}
+          setDeclared((prev) => (prev === next ? prev : next))
+        }
+        sync()
+        let unsubscribe
+        try { unsubscribe = typeof ctx.slots.subscribe === 'function' ? ctx.slots.subscribe(ITEMS_SLOT, sync) : undefined } catch {}
+        return () => {
+          active = false
+          if (typeof unsubscribe === 'function') unsubscribe()
+        }
+      }, [ctx])
+      return declared
+    }
+
+    function findComposerMount(anchor) {
+      if (!anchor || typeof anchor.closest !== 'function') return null
+      const seat = anchor.closest('[data-composer-seat]')
+      if (!seat) return null
+      const wrapper = anchor.closest('[data-chain-overlay-fallback="conversation.composer"]')
+      const container = wrapper !== null && seat.contains(wrapper) ? wrapper : seat
+      let node = anchor
+      while (node !== null && node.parentElement !== container) node = node.parentElement
+      if (node === null || node === container) return null
+      return { container, stack: node }
+    }
+
+    function hasVisibleControl(viewport) {
+      if (!viewport) return false
+      for (const el of viewport.querySelectorAll('*')) {
+        let style
+        try { style = window.getComputedStyle(el) } catch { continue }
+        if (!style || style.display === 'none' || style.display === 'contents' || style.visibility === 'hidden') continue
+        const rect = el.getBoundingClientRect()
+        if (rect.width > 0.5 && rect.height > 0.5) return true
+      }
+      return false
+    }
+
+    /**
+     * Standalone fallback used only when dsh-composer-dock-row is not loaded.
+     * It still mounts its single-control host before .composerStack, so the
+     * mascot anchored to the stack top stays put even without the row plugin.
+     */
+    function createStandaloneRow(ctx, Control) {
+      return function StandaloneDock(props) {
+        const shared = useSharedRowDeclared(ctx)
+        const anchorRef = React.useRef(null)
+        const viewportRef = React.useRef(null)
+        const hostRef = React.useRef(null)
+        const inlineHostRef = React.useRef(null)
+        const [host, setHost] = React.useState(null)
+        const [inline, setInline] = React.useState(portalInto === null)
+        const [rowVisible, setRowVisible] = React.useState(false)
+        const useSessions = props.useSessions
+        const sessionId = props.sessionId
+        const allow = typeof useSessions === 'function'
+          ? useSessions((state) => {
+              const values = state === undefined ? undefined : state.byId?.[sessionId]?.projectionValues
+              return values?.sessionListMetadata?.blank === false
+            })
+          : true
+
+        useIsoLayoutEffect(() => {
+          if (!allow || shared || typeof document === 'undefined') return undefined
+          if (portalInto === null) {
+            setInline(true)
+            return undefined
+          }
+          const anchor = anchorRef.current
+          const target = findComposerMount(anchor)
+          if (target === null) {
+            setInline(true)
+            return undefined
+          }
+          const el = document.createElement('div')
+          el.className = 'dshfm-solo-row dshfm-solo-row--empty'
+          el.setAttribute('data-dshfm-solo-row', '')
+          el.setAttribute('aria-hidden', 'true')
+          target.container.insertBefore(el, target.stack)
+          hostRef.current = el
+          setHost(el)
+          const ensure = () => {
+            const next = findComposerMount(anchor)
+            if (next === null) return
+            if (el.parentElement !== next.container || el.nextSibling !== next.stack) next.container.insertBefore(el, next.stack)
+          }
+          const observer = typeof MutationObserver === 'function' ? new MutationObserver(() => { try { ensure() } catch {} }) : null
+          observer?.observe(target.container, { childList: true })
+          const seat = anchor.closest('[data-composer-seat]')
+          const seatObserver = seat !== null && typeof MutationObserver === 'function'
+            ? new MutationObserver(() => { try { ensure() } catch {} })
+            : null
+          seatObserver?.observe(seat, { childList: true })
+          return () => {
+            observer?.disconnect()
+            seatObserver?.disconnect()
+            if (hostRef.current === el) hostRef.current = null
+            el.remove()
+            setHost(null)
+          }
+        }, [allow, shared])
+
+        useIsoLayoutEffect(() => {
+          if (inline || host === null) return
+          const show = allow && !shared && rowVisible
+          host.classList.toggle('dshfm-solo-row--empty', !show)
+          if (show) {
+            host.removeAttribute('aria-hidden')
+            host.inert = false
+          } else {
+            host.setAttribute('aria-hidden', 'true')
+            host.inert = true
+          }
+        }, [inline, host, allow, shared, rowVisible])
+
+        useIsoLayoutEffect(() => {
+          const viewport = viewportRef.current
+          if (shared || !allow || viewport === null) {
+            setRowVisible(false)
+            return undefined
+          }
+          let disposed = false
+          let raf = 0
+          const measure = () => {
+            raf = 0
+            if (disposed) return
+            const vp = viewportRef.current
+            if (vp === null) return
+            const visible = hasVisibleControl(vp)
+            setRowVisible((prev) => (prev === visible ? prev : visible))
+          }
+          const schedule = () => {
+            if (disposed || raf !== 0) return
+            raf = typeof requestAnimationFrame === 'function' ? requestAnimationFrame(measure) : setTimeout(measure, 0)
+          }
+          measure()
+          const ro = typeof ResizeObserver === 'function' ? new ResizeObserver(schedule) : null
+          ro?.observe(viewport)
+          const mo = typeof MutationObserver === 'function' ? new MutationObserver(schedule) : null
+          mo?.observe(viewport, { childList: true, subtree: true, characterData: true, attributes: true, attributeFilter: ['class', 'style', 'hidden'] })
+          if (document.fonts && document.fonts.ready && typeof document.fonts.ready.then === 'function') document.fonts.ready.then(schedule).catch(() => {})
+          return () => {
+            disposed = true
+            if (raf !== 0) {
+              if (typeof cancelAnimationFrame === 'function') cancelAnimationFrame(raf)
+              else clearTimeout(raf)
+              raf = 0
+            }
+            ro?.disconnect()
+            mo?.disconnect()
+          }
+        }, [allow, shared, inline, host])
+
+        if (shared) return null
+        const anchor = h('span', { ref: anchorRef, className: 'dshfm-solo-anchor', 'aria-hidden': 'true' })
+        if (!allow) return anchor
+        const body = h('div', { className: 'dshfm-solo-viewport', ref: viewportRef }, h(Control, props))
+        if (inline) {
+          const show = rowVisible
+          return h(
+            React.Fragment,
+            null,
+            anchor,
+            h(
+              'div',
+              {
+                ref: inlineHostRef,
+                className: 'dshfm-solo-row dshfm-solo-row--inline' + (show ? '' : ' dshfm-solo-row--empty'),
+                'aria-hidden': show ? undefined : 'true',
+                inert: show ? undefined : true,
+              },
+              body,
+            ),
+          )
+        }
+        if (host !== null && portalInto !== null) {
+          return h(React.Fragment, null, anchor, portalInto(body, host))
+        }
+        return anchor
       }
     }
 
@@ -769,37 +971,33 @@ window.__ModuleLoader__.load({
       inject: ['slots', 'remote', 'remote.commands', 'remote.agentPresets'],
       apply(ctx) {
         const Control = createControl(ctx)
-        function DockRow(props) {
-          const useSessions = props.useSessions
-          const sessionId = props.sessionId
-          const show = typeof useSessions === 'function'
-            ? useSessions((state) => {
-                const values = state === undefined ? undefined : state.byId?.[sessionId]?.projectionValues
-                return values?.sessionListMetadata?.blank === false
-              })
-            : true
-          const [, setRevision] = React.useState(0)
-          React.useEffect(() => {
-            const bump = () => setRevision((n) => n + 1)
-            window.addEventListener('dsh:workspace-move-control-changed', bump)
-            return () => window.removeEventListener('dsh:workspace-move-control-changed', bump)
-          }, [])
-          if (!show) return null
-          const MoveControl = window.__dshWorkspaceMoveControl
-          return h('div', { className: 'dshfm-dock-row' },
-            MoveControl ? h(MoveControl, { key: 'workspace-move', sessionId }) : null,
-            h(Control, props),
-          )
-        }
+        const StandaloneDock = createStandaloneRow(ctx, Control)
+
+        // Preferred: join the shared row's child list slot. This inject runs only
+        // while that slot is declared and is disposed automatically with it.
+        ctx.slots.inject(ITEMS_SLOT, () =>
+          ctx.slots.register(
+            {
+              name: ITEMS_SLOT,
+              id: 'four-modes',
+              order: 20,
+              inject: (sessionId) => ({ sessionId }),
+            },
+            Control,
+          ),
+        )
+
+        // Fallback: an invisible native-slot entry that renders a standalone
+        // single-control host only while the shared row plugin is absent.
         ctx.slots.inject('conversation.input.dock', () =>
           ctx.slots.register(
             {
               name: 'conversation.input.dock',
               id: 'four-modes',
-              order: 5,
+              order: 20,
               inject: (sessionId) => ({ sessionId }),
             },
-            DockRow,
+            StandaloneDock,
           ),
         )
       },

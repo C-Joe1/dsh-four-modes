@@ -79,6 +79,8 @@ function makeCtx() {
       return undefined
     },
     slots: {
+      spec: () => undefined,
+      subscribe: () => () => {},
       inject(slotName, callback) {
         injected.push(slotName)
         return callback()
@@ -150,21 +152,28 @@ test('exports inject + apply', () => {
 const { ctx, registered, injected, selectCalls } = makeCtx()
 exports.apply(ctx)
 
-test('apply injects into conversation.input.left and registers one occupant', () => {
-  assert.deepEqual(injected, ['conversation.input.left'])
-  assert.equal(registered.length, 1)
-  // Both fields are required by the live slot system: `name` selects the slot,
-  // `id` is this entry's cell key (verified against DSH 0.1.1-rc.2 runtime).
-  assert.equal(registered[0].options.name, 'conversation.input.left')
-  assert.equal(registered[0].options.id, 'four-modes')
-  assert.equal(typeof registered[0].component, 'function')
+test('apply joins the shared row slot and also registers a native fallback entry', () => {
+  assert.deepEqual(injected, ['c-joe1.composer-dock-row.items', 'conversation.input.dock'])
+  assert.equal(registered.length, 2)
+  const shared = registered.find((entry) => entry.options.name === 'c-joe1.composer-dock-row.items')
+  const fallback = registered.find((entry) => entry.options.name === 'conversation.input.dock')
+  assert.ok(shared, 'shared row child-slot entry exists')
+  assert.ok(fallback, 'native-slot fallback entry exists')
+  assert.equal(shared.options.id, 'four-modes')
+  assert.equal(shared.options.order, 20)
+  assert.equal(fallback.options.id, 'four-modes')
+  assert.equal(fallback.options.order, 20)
+  assert.equal(typeof shared.component, 'function')
+  assert.equal(typeof fallback.component, 'function')
+  assert.notEqual(shared.component, fallback.component)
+  assert.doesNotMatch(source, /__dshWorkspaceMoveControl|workspace-move-control-changed|dshfm-dock-row/)
 })
 
-const Control = registered[0].component
+const Control = registered.find((entry) => entry.options.name === 'c-joe1.composer-dock-row.items').component
 
 test('renders the current mode for a live session', () => {
   const useSessions = (selector) =>
-    selector({ byId: { s1: { projectionValues: { agentPreset: 'code' }, running: false } } })
+    selector({ byId: { s1: { projectionValues: { agentPreset: 'code', sessionListMetadata: { blank: false } }, running: false } } })
   const tree = Control({ sessionId: 's1', useSessions })
   assert.equal(tree.type, 'div')
   const chip = tree.children[0]
@@ -177,18 +186,16 @@ test('renders the current mode for a live session', () => {
 
 test('disables the control while the session is running', () => {
   const useSessions = (selector) =>
-    selector({ byId: { s1: { projectionValues: { agentPreset: 'standard' }, running: true } } })
+    selector({ byId: { s1: { projectionValues: { agentPreset: 'standard', sessionListMetadata: { blank: false } }, running: true } } })
   const tree = Control({ sessionId: 's1', useSessions })
   const chip = tree.children[0]
   assert.equal(chip.props.disabled, true)
 })
 
-test('renders without a session (inert state)', () => {
+test('hides the control in a blank/new conversation (native picker owns it)', () => {
   const useSessions = (selector) => selector(undefined)
   const tree = Control({ sessionId: undefined, useSessions })
-  const chip = tree.children[0]
-  assert.equal(chip.props.disabled, true)
-  assert.ok(tree)
+  assert.equal(tree, null)
 })
 
 test('shows the remembered model and applies it on switch', async () => {
@@ -196,7 +203,7 @@ test('shows the remembered model and applies it on switch', async () => {
   stateCall = 0
   storage.set('dsh-four-modes.models.v1', JSON.stringify({ standard: { provider: 'p', model: 'm1' } }))
   const useSessions = (selector) =>
-    selector({ byId: { s1: { projectionValues: { agentPreset: 'minimal' }, running: false } } })
+    selector({ byId: { s1: { projectionValues: { agentPreset: 'minimal', sessionListMetadata: { blank: false } }, running: false } } })
   const tree = Control({ sessionId: 's1', useSessions })
   const menu = tree.children.find((child) => child && child.props && child.props.className === 'dshfm-menu')
   assert.ok(menu, 'menu is rendered (open forced for the test)')
