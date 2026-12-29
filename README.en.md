@@ -1,259 +1,137 @@
-<div align='center'>
-  <img src='./icon.svg' width='72' alt='dsh-four-modes' />
+<div align="center">
+  <img src="./icon.svg" width="72" alt="dsh-four-modes" />
   <h1>dsh-four-modes</h1>
-  <p><b>Switch DeepSeek Harness agent modes mid-conversation</b></p>
-  <p>Standard · PTC · Minimal · Creator — one toolbar chip, one <code>/mode</code> command</p>
+  <p><b>Switch DeepSeek Harness agent modes in an already-started conversation</b></p>
+  <p>Standard · PTC · Minimal · Creator — one native-style composer button, one <code>/mode</code> command</p>
   <p>
-    <img alt='DSH' src='https://img.shields.io/badge/DSH-0.1.1--rc.2%2B-4d6bfe?style=flat-square' />
-    <img alt='CI' src='https://github.com/chentao326/dsh-four-modes/actions/workflows/ci.yml/badge.svg?branch=main' />
-    <img alt='tests' src='https://img.shields.io/badge/tests-87%20passing-2ea44f?style=flat-square' />
-    <img alt='license' src='https://img.shields.io/badge/license-MIT-yellow?style=flat-square' />
+    <img alt="DSH" src="https://img.shields.io/badge/DSH-0.4.x-4d6bfe?style=flat-square" />
+    <img alt="fork" src="https://img.shields.io/badge/fork-C--Joe1-2ea44f?style=flat-square" />
+    <img alt="license" src="https://img.shields.io/badge/license-MIT-yellow?style=flat-square" />
   </p>
-  <p><a href='./README.md'>简体中文</a> | English</p>
+  <p><a href="./README.md">简体中文</a> | English</p>
 </div>
 
-<p align='center'>
-  <img src='./docs/images/hero.png' width='720' alt='Mode chip in the composer toolbar and the four-mode menu: the current Standard row is checked, each row shows its abilities and remembered model' />
-</p>
+> This is the C-Joe1 personal fork of [chentao326/dsh-four-modes](https://github.com/chentao326/dsh-four-modes) (based on upstream `v0.1.1` / `main` commit `e2d7392`). The mode-switching core is retained; the composer button, menu and shared-row integration were reworked. See [CUSTOMIZATIONS.md](./CUSTOMIZATIONS.md) for the full delta.
 
-DSH removes the official preset picker as soon as a conversation produces content. **dsh-four-modes** puts a picker back into the composer: a chip that shows the current mode, and a menu that switches it. The switch reuses the DSH `recompose()` path, so the next request rebuilds tool declarations — no new session, no lost context.
+## What this fork adds
 
----
+- **Shared dock row**: the mode button registers into [dsh-composer-dock-row](https://github.com/C-Joe1/dsh-composer-dock-row)'s child slot and shares one row with other composer controls.
+- **No cross-plugin coupling**: removed the old `DockRow`, `window.__dshWorkspaceMoveControl` bridge and `dsh:workspace-move-control-changed` listener. The mode plugin no longer mounts the workspace button.
+- **Standalone fallback**: without the row plugin, the mode button still appears in its own external host placed before `.composerStack`, so the composer stack height and DSH-Claude-Style mascot position are not changed.
+- **Native-style button**: 32px tall, fixed DSH `agent-preset-outline` glyph and native chevron, neutral rounded outline with native hover/focus states.
+- **Robust menu**: portaled to `document.body`, flips above when needed, disabled while a turn is running, closes when the row/window scrolls, and shows failure reasons.
+- **Overflow-ready**: with the shared row plugin, buttons never shrink or wrap; overflow scrolls horizontally in one line with a thin scrollbar.
 
-## 🚀 Quick start
+## Features
 
-> Requirements: DSH `>= 0.1.1-rc.2`, Node `>= 20`, and pnpm on `PATH` (`dsh plugin` uses it to manage profiles).
+- Switch built-in agent presets mid-conversation without losing context.
+- Composer chip shows the current mode; the open menu checks it and explains each option.
+- `/mode` command for keyboard/automation use.
+- Reads the live preset roster: keeps custom presets and tolerates the `ptc` / `code` id drift.
+- Per-mode model memory (model + reasoning effort) in `localStorage['dsh-four-modes.models.v1']`.
+- New-session hero still uses DSH's native preset picker; the chip is shown only for started conversations.
 
-```bash
-# 1. Install into your profile (replace desktop with your profile name)
-dsh plugin --profile desktop add github:chentao326/dsh-four-modes
-```
-
-```text
-# 2. Reload
-#    The host half reloads with the profile; the client bundle needs one page refresh
-#    (Cmd/Ctrl+R). If the chip still does not appear, restart DSH once.
-```
-
-```text
-# 3. Verify
-/mode list
-# Current mode: standard. Switchable: standard, code, minimal, cordis. Usage: /mode <id>, or /mode next to cycle.
-```
-
-> [!TIP]
-> Cloned the repository already? Pass the checkout path instead of the GitHub spec: the plugin installs as a `link:` and picks up edits immediately, which is what you want while developing.
-
-## 🤔 Why
-
-DSH ships four built-in agent presets, but the official picker only exists on a **new session** (`conversation.hero.agentPreset`). Once the conversation produces content the preset is frozen; changing it means starting over and losing context.
-
-Earlier community switchers hard-code preset ids (for example `ptc` for PTC mode), while DSH 0.1.1-rc.2 registers that preset as `code` (display name stays `PTC`). Switching PTC then fails with an unknown-mode error.
-
-| | New-session picker | Hard-coded switcher | **dsh-four-modes** |
-|---|---|---|---|
-| Existing conversation | ❌ | ✅ | ✅ |
-| Preset id drift | — | ❌ pinned to one id | ✅ resolved from the live roster, `ptc` and `code` both work |
-| Switching while a turn runs | — | possible | ✅ refused between turns only |
-| Concurrency | — | not handled | ✅ per-session serial chain |
-| Failure recovery | — | none | ✅ repairs the log when bind landed but threw |
-| Custom presets | — | unsupported | ✅ listed after the four built-ins |
-
-## 🧩 The four modes
+## Modes
 
 | Mode | Preset id | Tool surface | Best for |
-|---|---|---|---|
+| --- | --- | --- | --- |
 | **Standard** | `standard` | Files, shell, search, skills, plan, goals, subagents, workflows | Everyday coding |
-| **PTC** | `code` (alias `ptc`) | Standard abilities plus Code Mode SDK: compose many tool calls in one TypeScript program | Batch work, complex orchestration |
-| **Minimal** | `minimal` | Persistent bash and the file editor only, smallest prompt prefix | Light tasks, token saving |
-| **Creator** | `cordis` | Standard abilities plus Cordis inspection, plugin experiments and preset authoring | Writing plugins and presets |
+| **PTC** | `code` (alias `ptc`) | Standard plus Code Mode SDK | Batch work and orchestration |
+| **Minimal** | `minimal` | Persistent bash and file editor only | Small tasks, saving tokens |
+| **Creator** | `cordis` | Standard plus Cordis inspection/plugin/preset authoring | Writing plugins and presets |
 
-## 🎛️ Usage
+## Installation
 
-### The composer chip
+Requirements: DSH (verified in this fork on DSH 0.4.x desktop), Node.js `>= 20`, and the `dsh` CLI.
 
-<p align='center'>
-  <img src='./docs/images/chip.png' width='720' alt='Mode chip in the composer toolbar, currently showing Standard' />
-</p>
+```sh
+# Mode switching only
+dsh plugin --profile desktop add github:C-Joe1/dsh-four-modes
+```
 
-Clicking the chip opens the menu. The current mode is checked, every row carries a one-line description, and a row that remembers a model appends that model name.
+Recommended companions (all three give one shared row with workspace move + mode controls):
 
-- **Viewport aware**: the composer sits at the bottom, so a menu that would overflow flips upward instead of being clipped.
-- **Keyboard friendly**: `Escape` or a click outside closes the menu.
-- **Disabled while running**: during a turn the chip is disabled and explains why on hover.
-- **Optimistic update**: the chip updates immediately on success; on failure the menu stays open with the reason.
+```sh
+dsh plugin --profile desktop add github:C-Joe1/dsh-composer-dock-row
+dsh plugin --profile desktop add github:C-Joe1/dsh-workspace-manager
+dsh plugin --profile desktop add github:C-Joe1/dsh-four-modes
+```
 
-<p align='center'>
-  <img src='./docs/images/disabled.png' width='720' alt='Chip disabled while a turn is running, with the hint that the mode can be switched after the turn ends' />
-</p>
+Refresh the DSH page after installing; restart DSH once if the chip still does not appear. For development, install a local directory with `dsh plugin --profile <name> add ./<dir>` and reload or let HMR pick up changes.
 
-### The `/mode` command
+### Combinations
+
+| Installed plugins | Mode button position | Notes |
+| --- | --- | --- |
+| `dsh-four-modes` only | Standalone fallback host | Only the mode button; `.composerStack` height and mascot stay unchanged |
+| `dsh-four-modes` + `dsh-composer-dock-row` | Shared row | Joins other controls and uses single-line overflow scrolling |
+| `dsh-four-modes` + `dsh-workspace-manager` without row | Two standalone fallback hosts | Two rows; neither moves the mascot |
+| All three | Shared row | Workspace move first (order 10), mode second (order 20) |
+
+## Usage
+
+### Composer button
+
+On an active conversation the button above the composer shows the current mode. Click it to open the menu: the current mode is checked, each row shows a one-line description (and remembered model if any), the button is disabled while a turn runs, and failures stay visible with their reason. `Escape`, clicking outside, or scrolling the row/window closes the menu.
+
+### `/mode` command
 
 | Command | Effect |
-|---|---|
-| `/mode` or `/mode list` | Show the current mode and the switchable list |
+| --- | --- |
+| `/mode` or `/mode list` | Show current mode and switchable presets |
 | `/mode standard` | Switch to Standard |
 | `/mode ptc` / `/mode code` | Switch to PTC (both ids accepted) |
 | `/mode minimal` | Switch to Minimal |
 | `/mode cordis` | Switch to Creator |
 | `/mode next` | Cycle Standard → PTC → Minimal → Creator → Standard |
 
-Display names (`Standard`, `PTC`, `Minimal`, `Creator`) and case-insensitive id prefixes work too. Custom presets are listed after the four built-ins and can be selected by id or display name.
+Display names, case-insensitive id prefixes and custom presets in the roster are accepted. Switching is refused while a turn is running.
 
-> [!NOTE]
-> While a turn is running, both the chip and the command refuse to switch. The tool surface must not change under the model mid-turn.
+### Per-mode model memory
 
-## 🧠 Per-mode model memory
+Changing the model with DSH's native model picker records it for the current mode and reapplies it when switching back. Stored in `localStorage`, across sessions and restarts. Clearing site data resets it.
 
-Each mode remembers the model you picked for it (reasoning strength included) and reapplies it on switch:
+## Shared-row contract
 
-- **Learn**: change the model with the native picker to the right of the composer; the change is recorded for the **current mode** (`localStorage['dsh-four-modes.models.v1']`, kept across sessions and restarts).
-- **Apply**: after a successful switch the plugin calls `session.selectModel` with that model; a failure does not roll back the mode switch and is reported in the menu.
-- **Show**: the remembered model is appended to the row description, for example `Standard · deepseek-v4-pro`.
-- **Clear**: run `localStorage.removeItem('dsh-four-modes.models.v1')` in the browser console.
+- Child slot: `c-joe1.composer-dock-row.items` (`list`, `session` scope).
+- Entry: `id: 'four-modes'`, `order: 20`.
+- The row plugin owns geometry, single-line layout, empty hiding and overflow scrolling. This repository owns only the mode button and its standalone fallback shell.
+- The fallback entry registers in native `conversation.input.dock` but renders only while the shared slot is undeclared. `ctx.slots.inject` / `ctx.slots.subscribe` switch automatically on load/unload without duplicate buttons.
 
-> [!WARNING]
-> In deployments with settings, `session.selectModel` persists the choice as the **deployment default**. Per-mode switching therefore also changes the default model for new sessions. That is DSH behavior, not something this plugin adds. Do not use the feature if you want the change limited to the current session.
+## How it works
 
-## ⚙️ How it works
+- Switching calls DSH's `agentPresets.recompose()`; the next request rebuilds tool declarations and the committed fact is logged as `agent-preset/selected`.
+- Switches are serialized per session; a running turn is never changed mid-turn; failed attempts repair/record the actual binding.
+- Roster rows come from DSH's live roster; fallback labels keep the four built-ins usable if the roster cannot be read.
+- No conversation content is rewritten or deleted; model service configuration is not changed.
 
-<details>
-<summary>Expand: what happens inside DSH during one switch</summary>
+## Compatibility and limitations
 
-```text
-Host half (index.js)
-  /mode
-    ├─ readRoster()        agentPresets.remoteExportList()     read the preset roster
-    ├─ resolveMode()       exact id → alias → display name → prefix
-    ├─ turnIsOpen()        agent.status + turnBoundary projection
-    ├─ recompose()         agentPresets.recompose(agent.ctx, id)
-    ├─ append()            session.append('agent-preset/selected', …)
-    └─ agent/pre-step      startsRequestSeries → rebuild tool declarations next request
+- Target: DSH 0.4.x Web/Desktop, verified in this fork alongside DSH-Claude-Style 0.24.0. The upstream `engines.dsh` value is kept for compatibility, but shared-row integration targets the 0.4.x slot layout.
+- Relies on DSH slots `conversation.input.dock`, `conversation.composer.bar` and `conversation.hero.agentPreset`; a DSH major change may require adaptation.
+- If the shared row or composer DOM is unavailable, the standalone host takes over; if even the external anchor cannot be located it falls back to inline slot rendering with one `console.warn`, so the button remains usable.
+- LTR only; RTL is not tested. No DSH core or DSH-Claude-Style private CSS is modified. No upstream PR is opened by this fork.
+- Rollback: disable this plugin to get the native composer back, or restore the previous `client.js` from git history together with the matching workspace-manager version from before the split.
 
-Client half (client.js)
-  conversation.input.left
-    ├─ current mode        agentPreset projection, with optimistic update
-    ├─ roster              remote.agentPresets.list(), falls back to the four built-ins
-    └─ switch              remote.commands.execute(sessionId, '/mode <id>')
+## Development and tests
+
+```sh
+node --check client.js
+npm test
+node test/host.test.mjs
+node test/host.roster.test.mjs
+node test/client.test.mjs
 ```
 
-1. **Official mechanism**: the plugin walks the same `recompose()` + `agent-preset/selected` + `startsRequestSeries` path as the new-session picker. No private state is touched.
-2. **Roster adaptive**: every switch re-reads the roster and resolves by exact id, known alias (`ptc` ↔ `code`), display name (Chinese or English), then id prefix. DSH id changes and user-authored presets need no plugin update.
-3. **Guards**: switching is refused while a turn is open; a per-session serial chain keeps two switches from interleaving binds; a `recompose` that throws is checked against the actual composition (binding landed means the event is logged and success is reported, no binding means the mark is rolled back); a failed `append` is remembered and repaired by the next request for the same mode.
+The offline suite currently passes 65 tests (26 host + 32 roster + 7 client contracts). In a live DSH, also check the active-conversation button, hidden blank state, menu switching, running-turn disable, overflow scrolling, and standalone fallback without moving the mascot.
 
-</details>
+## Repository layout
 
-## ⚠️ Boundaries and rollback
+`client.js`, `index.js`, `cordis.patch.yml`, `package.json`, `test/`, `CUSTOMIZATIONS.md`, `README.md`, `README.en.md`, `LICENSE`.
 
-| Situation | Behavior | Recommendation |
-|---|---|---|
-| A turn is running | Chip disabled, command returns an error | Switch after the turn ends |
-| Switching to a smaller tool surface | Earlier tool calls stay in the log and are not replayed; the next request declares the new tools | Use normally; the model adapts |
-| Minimal mode | Only persistent bash and the editor (no `exit_plan_mode` and friends) | Expected; switch back to Standard |
-| Uninstalling | Sessions keep their current composition; nothing rolls back | Run `/mode standard` first |
-| Restarting DSH | Mode is restored from the `agent-preset/selected` log | If it disagrees, re-run `/mode <id>` to repair |
+## Credits and license
 
-> [!CAUTION]
-> Avoid switching to Minimal in the middle of a long task: with a smaller tool surface the remaining planned steps may no longer be executable. Switch after the task wraps up.
-
-Known limitation: immediately after chained switches, `standard` may briefly lack `subagent` and PTC may briefly lack `workflow`; the next request restores them (115/115 observed). This is DSH preset mounting order, not a plugin issue, and normal tasks are unaffected.
-
-## ❓ FAQ
-
-<details>
-<summary>The chip does not appear, or the switch has no effect</summary>
-
-1. Check the profile name: `dsh plugin --profile <name> ls | grep four-modes`.
-2. The client bundle is served at page load: **refresh the page** (Cmd/Ctrl+R); restart DSH if the chip is still missing.
-3. Edits to `index.js` (the host half) require a DSH restart; it does not hot reload.
-
-</details>
-
-<details>
-<summary>The menu is clipped by the composer</summary>
-
-Fixed: the menu is rendered into `document.body` with `createPortal` (so composer ancestors cannot create a containing block), flips upward when space below is short, and is capped with `max-height` plus scrolling.
-
-</details>
-
-<details>
-<summary>Can I change the default mode for new sessions</summary>
-
-No. That is a DSH setting (`agent-presets` namespace, `default` field) and is orthogonal to this plugin, which switches the **current** conversation only.
-
-</details>
-
-<details>
-<summary>Does switching also change the model</summary>
-
-Only when that mode remembers a model; see [per-mode model memory](#-per-mode-model-memory). Otherwise the model is untouched.
-
-</details>
-
-<details>
-<summary>Can I switch to a custom preset</summary>
-
-Yes. Presets you create under `~/.dsh/.agent-presets/` are listed after the four built-ins and are reachable by id or display name.
-
-</details>
-
-## 🧪 Tests
-
-```bash
-npm test               # host 26 + roster 32 + client 7
-npm run test:browser   # real-Chrome DOM integration, 22 cases
-npm run test:all       # all 87
-```
-
-Zero dependencies: only Node built-ins and a local Chrome. The browser suite drives headless Chrome over CDP with real mouse and keyboard events through the full load path (`__ModuleLoader__.load → factory → apply`).
-
-<details>
-<summary>Expand: the test matrix (as of 2026-11-23)</summary>
-
-| Suite | Covers | Cases |
-|---|---|---|
-| `test/host.test.mjs` | Command registration, switching and event logging, turn guards, serialization, multi-session isolation, log repair, disposal | 26 |
-| `test/host.roster.test.mjs` | Roster read failures, alias/case/whitespace/prefix resolution, broken row filtering, custom preset ordering | 32 |
-| `test/client.test.mjs` | Factory registration, `inject`/`apply`, slot registration, current-mode rendering, disabled while running, model memory | 7 |
-| `test/client.browser.mjs` | Real Chrome: menu open/close, portal, flip positioning, failure paths, optimistic updates, cross-session isolation | 22 |
-
-</details>
-
-## 📦 Compatibility
-
-- DSH `>= 0.1.1-rc.2` (`engines.dsh`), Node `>= 20`.
-- Web client only (`dsh.client.platform: web`); the host half is plain Node with no platform dependency.
-- Orthogonal to the DSH `agent-presets` default setting. Do not install it alongside another plugin that registers `/mode`.
-- Copy follows the DSH UI language: `locale/zh.json` and `locale/en.json`.
-
-## 🛠️ Development
-
-```text
-dsh-four-modes/
-├── index.js            host half: /mode, roster resolution, switching and serialization
-├── client.js           client half: composer chip, menu, model memory
-├── cordis.patch.yml    profile bundle patch layer
-├── locale/             zh and en copy
-├── icon.svg
-├── test/               four zero-dependency suites
-├── screenshots.json    storefront screenshots for dsh-market / awesome-dsh-plugin
-├── docs/images/        README assets
-└── .github/workflows/  CI (Node 22/24 unit suites + real-Chrome suite)
-```
-
-```bash
-# Install as a link so edits apply immediately
-dsh plugin --profile desktop add /absolute/path/to/dsh-four-modes
-
-npm test             # unit suites
-npm run test:browser # browser integration
-```
-
-- `client.js` changes hot reload through `dsh-client-hmr`; `index.js` changes require a DSH restart.
-- Release: bump `version` in `package.json`, then `git tag vX.Y.Z && git push --tags`.
-
-## 📄 License
-
-MIT © 2026 [chentao326](https://github.com/chentao326). Questions and issues: [open an issue](https://github.com/chentao326/dsh-four-modes/issues).
-
-> Reference implementation: the shipped DSH preset picker (`agentPresets.recompose` + `agent-preset/selected` + `startsRequestSeries`).
+- Upstream: [chentao326/dsh-four-modes](https://github.com/chentao326/dsh-four-modes) by chentao326.
+- This fork: [C-Joe1/dsh-four-modes](https://github.com/C-Joe1/dsh-four-modes).
+- Companions: [dsh-composer-dock-row](https://github.com/C-Joe1/dsh-composer-dock-row), [dsh-workspace-manager](https://github.com/C-Joe1/dsh-workspace-manager).
+- License: [MIT](./LICENSE).

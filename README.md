@@ -1,261 +1,157 @@
-<div align='center'>
-  <img src='./icon.svg' width='72' alt='dsh-four-modes' />
+<div align="center">
+  <img src="./icon.svg" width="72" alt="dsh-four-modes" />
   <h1>dsh-four-modes</h1>
-  <p><b>在已经开始的会话里，随时切换 DeepSeek Harness 的四种 Agent 模式</b></p>
-  <p>标准 · PTC · 极简 · 创造 —— 一个工具栏 chip，一条 <code>/mode</code> 命令</p>
+  <p><b>在已经开始的 DeepSeek Harness 会话里随时切换 Agent 模式</b></p>
+  <p>标准 · PTC · 极简 · 创造 —— 一个原生风格工具栏按钮，一条 <code>/mode</code> 命令</p>
   <p>
-    <img alt='DSH' src='https://img.shields.io/badge/DSH-0.1.1--rc.2%2B-4d6bfe?style=flat-square' />
-    <img alt='CI' src='https://github.com/chentao326/dsh-four-modes/actions/workflows/ci.yml/badge.svg?branch=main' />
-    <img alt='tests' src='https://img.shields.io/badge/tests-87%20passing-2ea44f?style=flat-square' />
-    <img alt='license' src='https://img.shields.io/badge/license-MIT-yellow?style=flat-square' />
+    <img alt="DSH" src="https://img.shields.io/badge/DSH-0.4.x-4d6bfe?style=flat-square" />
+    <img alt="fork" src="https://img.shields.io/badge/fork-C--Joe1-2ea44f?style=flat-square" />
+    <img alt="license" src="https://img.shields.io/badge/license-MIT-yellow?style=flat-square" />
   </p>
-  <p>简体中文 | <a href='./README.en.md'>English</a></p>
+  <p>简体中文 | <a href="./README.en.md">English</a></p>
 </div>
 
-<p align='center'>
-  <img src='./docs/images/hero.png' width='720' alt='输入框工具栏中的模式 chip 与四项菜单：当前「标准模式」打勾，每项显示能力说明与记忆的模型' />
-</p>
+> 这是 [chentao326/dsh-four-modes](https://github.com/chentao326/dsh-four-modes) 的个人维护 fork（基于上游 `v0.1.1` / `main` 提交 `e2d7392`），保留原有模式切换能力，并重做了输入框上方的按钮、菜单和共享行集成。完整改动说明见 [CUSTOMIZATIONS.md](./CUSTOMIZATIONS.md)。
 
-项目一旦产出内容，DSH 官方的 preset 选择器就消失了。**dsh-four-modes** 把选择器装回输入框：一个显示当前模式的 chip，点开即切；也可以直接输入 `/mode next`。切换复用 DSH 自己的 `recompose()` 机制，下一轮请求按新模式重建工具声明 —— 不重开会话，不丢上下文。
+## 这个 fork 做了什么
 
----
+- **共享按钮行**：模式按钮首选注册到 [dsh-composer-dock-row](https://github.com/C-Joe1/dsh-composer-dock-row) 的子 slot，和其他输入框上方控件排在同一行。
+- **不再耦合其他插件**：移除了旧的 `DockRow`、`window.__dshWorkspaceMoveControl` 和 `dsh:workspace-move-control-changed` 监听。模式插件不再负责挂载工作区按钮。
+- **独立回退**：没有安装共享行插件时，模式按钮使用自己的栈外宿主，仍然正常显示，且不改变 `.composerStack` 高度，不推动 DSH-Claude-Style 的桌宠。
+- **原生风格按钮**：高 32px，固定使用 DSH 原生 `agent-preset-outline` 图标与原生 chevron，不再是随模式变化的字符图标；中性描边圆角、原生 hover/focus。
+- **更稳的菜单**：菜单 portal 到 `document.body`，视口下方空间不足时向上展开；执行中禁用切换；菜单打开时行/窗口滚动会自动关闭，不会停在错误位置。
+- **共享行溢出适配**：配合 `dsh-composer-dock-row` 时，按钮不压缩、不换行；行宽不够时单行横向滚动并显示细滚动条。
 
-## 🚀 30 秒上手
+## 功能概览
 
-> 前提：DSH `>= 0.1.1-rc.2`、Node `>= 20`、pnpm 在 `PATH` 上（`dsh plugin` 用它管理 profile）。
+- 在已开始的会话中切换内置 Agent preset，不新开会话、不丢上下文。
+- 模式按钮显示当前模式，菜单中当前项打勾，每项带能力说明。
+- 同时提供 `/mode` 命令，适合自动化或键盘操作。
+- 读取完整 preset 名册：保留自定义 preset，兼容 `ptc` / `code` id 漂移。
+- 每个模式记住上次使用的模型与推理强度，切回模式时自动恢复。
+- 新会话 hero 仍使用 DSH 原生 preset 选择器；模式按钮只在已开始会话显示。
 
-```bash
-# 1. 装进你的 profile（把 desktop 换成你的 profile 名）
-dsh plugin --profile desktop add github:chentao326/dsh-four-modes
-```
-
-```text
-# 2. 重新加载
-#    Host 半侧随 profile 热重载生效；客户端 bundle 需要刷新一次页面
-#    （Cmd/Ctrl+R；若 chip 仍未出现，重启一次 DSH）
-```
-
-```text
-# 3. 验证
-/mode list
-# 当前模式：standard。可切换：standard, code, minimal, cordis。用法：/mode <id>，或 /mode next 轮换。
-```
-
-> [!TIP]
-> 已经克隆了仓库？把 `github:chentao326/dsh-four-modes` 换成仓库的绝对路径：插件会以 `link:` 方式接入，改完即时生效，适合开发。
-
-装好后输入框工具栏会多出一个模式 chip。点它选一个模式，下一轮对话就使用该模式的工具集与提示词。
-
-## 🤔 为什么需要它
-
-DSH 自带四种内置 Agent 模式（preset），但官方只在**新建会话**时提供选择器（`conversation.hero.agentPreset`）。会话一旦产出内容便无法更换 preset —— 想换只能重开会话，上下文全部丢掉。
-
-早期社区方案把 PTC 的 preset id 硬编码成 `ptc`，而 0.1.1-rc.2 实际注册的 id 是 `code`（显示名仍为「PTC 模式」），于是切 PTC 会报「未知模式」。
-
-| | 只能新建会话时切 | 硬编码 id 的切换插件 | **dsh-four-modes** |
-|---|---|---|---|
-| 已开始的会话 | ❌ | ✅ | ✅ |
-| preset id 版本漂移 | — | ❌ 硬编码 `ptc` | ✅ 按名册解析，`ptc` / `code` 都认 |
-| 切换时机 | — | 可能在 turn 执行中切换 | ✅ 执行中拒绝，turn 之间才允许 |
-| 并发安全 | — | 未处理 | ✅ per-Session 串行链 |
-| 失败恢复 | — | 无 | ✅ 按实际组合补记事件 |
-| 自定义 preset | — | 不支持 | ✅ 自动列在四个内置模式之后 |
-
-## 🧩 四个模式
+## 四种模式
 
 | 模式 | preset id | 工具面 | 适合 |
-|---|---|---|---|
+| --- | --- | --- | --- |
 | **标准模式** | `standard` | 文件、Shell、检索、Skills、计划、目标、子代理、工作流 | 日常编码 |
-| **PTC 模式** | `code`（别名 `ptc`） | 标准能力 + Code Mode SDK：把多步工具调用编排进一段 TypeScript 程序 | 批量操作、复杂编排 |
-| **极简模式** | `minimal` | 仅持久 Bash + 文件编辑器，最小提示词前缀 | 轻量任务、省 token |
+| **PTC 模式** | `code`（别名 `ptc`） | 标准能力 + Code Mode SDK：用一段 TypeScript 程序组合多步工具调用 | 批量操作、复杂编排 |
+| **极简模式** | `minimal` | 仅持久 Bash 与文件编辑器，最小提示词前缀 | 轻量任务、省 token |
 | **创造模式** | `cordis` | 标准能力 + Cordis 运行时检查、插件实验、preset 创作 | 写插件、调 preset |
 
-## 🎛️ 怎么用
+## 安装
 
-### 工具栏 chip
+要求：DSH（本 fork 在 0.4.x 桌面版环境实测使用）、Node.js `>= 20`、`dsh` CLI 可用。
 
-<p align='center'>
-  <img src='./docs/images/chip.png' width='720' alt='输入框工具栏中的模式 chip，当前显示「标准模式」' />
-</p>
+```sh
+# 只需要模式切换
+dsh plugin --profile desktop add github:C-Joe1/dsh-four-modes
+```
 
-点击 chip 展开菜单：当前模式打勾，每项带一句能力说明；用过「模式 + 模型」组合的话，说明后会追加记忆的模型名。
+推荐搭配（三者齐全时工作区按钮与模式按钮共享同一行）：
 
-- **视口自适应**：输入框贴着窗口底部，下方空间不足时菜单向上展开，永远不会被 composer 裁掉。
-- **键盘友好**：`Escape`、点击菜单外任意位置都会关闭。
-- **执行中禁用**：turn 进行时 chip 处于禁用态，鼠标悬停显示「任务执行中，结束后可切换模式」。
-- **乐观更新**：切换成功后 chip 立即更新，不等 projection 回流；失败时菜单常驻并显示原因。
+```sh
+dsh plugin --profile desktop add github:C-Joe1/dsh-composer-dock-row
+dsh plugin --profile desktop add github:C-Joe1/dsh-workspace-manager
+dsh plugin --profile desktop add github:C-Joe1/dsh-four-modes
+```
 
-<p align='center'>
-  <img src='./docs/images/disabled.png' width='720' alt='任务执行中 chip 被禁用，提示「任务执行中，结束后可切换模式」' />
-</p>
+安装后刷新 DSH 页面；如果模式按钮仍未出现，重启一次 DSH。开发时可用本地目录安装（`dsh plugin --profile <name> add ./<目录>`），以链接方式接入，修改后刷新或等待 HMR。
+
+### 搭配关系
+
+| 已安装插件 | 模式按钮位置 | 说明 |
+| --- | --- | --- |
+| 仅 `dsh-four-modes` | 独立回退宿主 | 只显示模式按钮；不推高 `.composerStack`，桌宠不动 |
+| `dsh-four-modes` + `dsh-composer-dock-row` | 共享行 | 与其他注册到共享行的控件同一行，自动单行滚动 |
+| `dsh-four-modes` + `dsh-workspace-manager`，无行插件 | 两个独立回退宿主 | 两个按钮各自一行（上下排列），仍不改变桌宠位置 |
+| 三个插件 | 共享行 | 工作区按钮在前（order 10），模式按钮在后（order 20） |
+
+## 使用方法
+
+### 模式按钮
+
+在已开始的会话中，输入框上方的模式按钮显示当前模式。点击展开菜单：
+
+- 当前模式标记对勾；
+- 每项显示一句能力说明，有模型记忆时追加模型名；
+- 任务执行中按钮禁用，鼠标悬停提示任务结束后可切换；
+- 切换成功后按钮立即更新；失败时菜单保留并显示原因；
+- `Escape`、点击菜单外或滚动按钮行/窗口时关闭菜单。
+
+按钮样式：高 32px，左侧与输入卡片对齐并偏移 4px，使用 DSH 原生 preset 图标与 chevron。
 
 ### `/mode` 命令
 
 | 命令 | 作用 |
-|---|---|
-| `/mode` 或 `/mode list` | 查看当前模式与可切换清单 |
+| --- | --- |
+| `/mode` 或 `/mode list` | 查看当前模式与可切换列表 |
 | `/mode standard` | 切到标准模式 |
-| `/mode ptc` / `/mode code` | 切到 PTC 模式（两个 id 都接受） |
+| `/mode ptc` / `/mode code` | 切到 PTC 模式，两个 id 都接受 |
 | `/mode minimal` | 切到极简模式 |
 | `/mode cordis` | 切到创造模式 |
 | `/mode next` | 按 标准 → PTC → 极简 → 创造 → 标准 轮换 |
 
-除了 preset id，也可以输入显示名（`标准` / `Standard` / `PTC` / `Minimal` / `Creator`）或 id 前缀；自定义 preset 会排在四个内置模式之后，用 `/mode <id>` 或显示名都能切。
+也接受显示名（如 `Standard`、`PTC`、`Minimal`、`Creator`）、不区分大小写的 id 前缀，以及名册中的自定义 preset（排在四个内置模式之后）。一整轮任务尚未结束时，按钮与命令都会拒绝切换。
 
-> [!NOTE]
-> turn 未结束时，chip 与命令都会拒绝切换。工具集不能在模型正在工作时被换掉。
+### 按模式记忆模型
 
-## 🧠 按模式记忆模型
+用输入框右侧的原生模型选择器调整模型后，当前模式会记住该模型（含推理强度），切回这个模式时自动恢复。数据保存在 `localStorage['dsh-four-modes.models.v1']`，跨会话、跨重启保留；清空站点数据会重置记忆。
 
-每个模式会记住你为它选的模型（含推理强度），切换时自动应用：
+## 共享行接入说明
 
-- **学习**：用输入框右侧的原生模型选择器改一次模型，改动记到**当前模式**（`localStorage['dsh-four-modes.models.v1']`，跨会话、跨重启保留）。
-- **应用**：切换成功后调用 `session.selectModel` 切到该模式记忆的模型；失败不影响模式切换，菜单会显示原因。
-- **显示**：菜单项说明后追加已记忆的模型名，例如 `标准模式 · deepseek-v4-pro`。
-- **清除**：浏览器控制台执行 `localStorage.removeItem('dsh-four-modes.models.v1')`。
+- 子 slot 名：`c-joe1.composer-dock-row.items`（`list` / `session`）。
+- 注册项：`id: 'four-modes'`、`order: 20`。
+- 行容器的位置、单行布局、空白会话隐藏、溢出滚动条由 [dsh-composer-dock-row](https://github.com/C-Joe1/dsh-composer-dock-row) 负责；本仓库只负责模式按钮和自身回退壳。
+- 回退入口仍注册在原生 `conversation.input.dock`，但只在共享 slot 未声明时渲染；共享行加载/卸载时通过 `ctx.slots.inject` / `ctx.slots.subscribe` 自动切换，不重复渲染。
 
-> [!WARNING]
-> DSH 的 `session.selectModel` 在带 settings 的部署里会把选择保存为**部署默认值**。因此按模式切模型会同时改变「新会话的默认模型」——这是 DSH 自身语义，不是插件额外做的。只想让当前会话变、不影响新会话时，请不要使用这个功能。
+## 工作原理与数据
 
-## ⚙️ 工作原理
+- 切换模式复用 DSH 的 `agentPresets.recompose()`，下一轮请求按新模式重建工具声明；切换结果通过 DSH 的 `agent-preset/selected` 事件记录。
+- 每个 Session 的切换请求串行执行；运行中的 turn 不允许切换；失败时按实际绑定状态补记/修复记录。
+- 模式名册来自 DSH 的 live roster，因此 `ptc` / `code` 等 id 漂移不影响使用；名册读取失败时仍保留四个内置模式的回退文案。
+- 不修改会话日志内容、不删除上下文、不修改模型服务配置。
 
-<details>
-<summary>展开：切换一次模式，DSH 内部发生了什么</summary>
+## 兼容性、边界与回滚
+
+- 目标环境：DSH 0.4.x Web/Desktop（本 fork 在 DSH-Claude-Style 0.24.0 同桌宠场景实测）。`package.json` 的 engines 保留上游声明 `dsh >= 0.1.1-rc.2`，但共享行/原生 slot 集成以 0.4.x 实测为准。
+- 依赖 DSH 的稳定 slot：`conversation.input.dock`、`conversation.composer.bar` 及 `conversation.hero.agentPreset`；DSH 大版本修改 slot 结构时可能需要同步适配。
+- 共享行插件不可用或 composer 结构异常时自动退化为栈外独立宿主；若栈外锚点也定位失败，会降级为 slot 内联渲染并输出一次 `console.warn`，按钮仍可使用。
+- 当前按钮行按 LTR 布局设计，RTL 未验收。
+- 不修改 DSH 核心，不修改 DSH-Claude-Style 私有类名；不打开上游 PR。
+- 回滚：停用本插件即可恢复原生输入框；如需回退自定义 UI，可还原上游版本或本仓库历史提交里的 `client.js`，并保留旧版工作区按钮的配套版本。
+
+## 开发与测试
+
+```sh
+node --check client.js
+npm test
+# 等价的逐项离线测试：
+node test/host.test.mjs        # /mode 命令、切换状态机、并发与修复
+node test/host.roster.test.mjs # 名册解析、id 漂移、自定义 preset
+node test/client.test.mjs      # slot 注册、回退入口、组件渲染
+```
+
+`npm test` 当前通过 65 项离线测试（26 + 32 + 7）。真实 DSH 中建议额外验证：已开始会话显示按钮、新会话隐藏、模式菜单可切换、运行中禁用、共享行溢出滚动、无行插件时回退行不推高桌宠。
+
+## 目录结构
 
 ```text
-Host 半侧 (index.js)
-  /mode
-    ├─ readRoster()        agentPresets.remoteExportList()     读 preset 名册
-    ├─ resolveMode()       精确 id → 别名 → 显示名 → 前缀     跨版本解析
-    ├─ turnIsOpen()        agent.status + turnBoundary projection
-    ├─ recompose()         agentPresets.recompose(agent.ctx, id)
-    ├─ append()            session.append('agent-preset/selected', …)
-    └─ agent/pre-step      startsRequestSeries → 下一轮重建工具声明
-
-Client 半侧 (client.js)
-  conversation.input.left
-    ├─ 当前模式            会话 projection 的 agentPreset（含乐观更新）
-    ├─ 名册                remote.agentPresets.list()（失败回退四个内置）
-    └─ 切换                remote.commands.execute(sessionId, '/mode <id>')
+├── client.js            # 客户端：模式按钮、菜单、共享行适配与独立回退
+├── index.js             # Host：/mode 命令、agent preset 重新组合
+├── cordis.patch.yml     # DSH bundle 注册
+├── package.json
+├── test/                # 离线契约与 host 测试
+├── CUSTOMIZATIONS.md    # 本 fork 相对上游的完整改动
+├── README.md            # 本文件
+├── README.en.md         # English README
+└── LICENSE              # MIT
 ```
 
-1. **复用官方机制**：与「新建会话时选 preset」走同一条 `recompose()` + `agent-preset/selected` + `startsRequestSeries` 路径，不碰私有状态。
-2. **名册自适应**：每次切换前重新读名册，按「精确 id → 已知别名（`ptc` ↔ `code`）→ 显示名（中/英）→ id 前缀」解析。DSH 换 id、用户自定义 preset，都不用改插件。
-3. **安全护栏**：turn 执行中拒绝；per-Session 串行链保证两次切换不会交错绑定；`recompose` 抛错后先查实际组合 —— 已 bind 则补记事件并返回成功，未 bind 则回滚标记；`append` 失败会标记待补，下次同模式请求自动补记。
+## 致谢与许可
 
-</details>
-
-## ⚠️ 边界与回滚
-
-| 场景 | 行为 | 建议 |
-|---|---|---|
-| 任务执行中 | chip 禁用，命令返回错误 | 等这一轮结束再切 |
-| 切到工具更少的模式 | 历史工具调用留在日志中、不会重放；下一轮按新工具集声明 | 正常使用，模型会改用新工具 |
-| 极简模式 | 只有持久 Bash + 文件编辑器（没有 `exit_plan_mode` 等工具） | 预期行为，切回标准模式即可 |
-| 卸载插件 | 已切换的会话保留当前组合，不自动回滚 | 卸载前先 `/mode standard` |
-| 重启 DSH | 按日志里的 `agent-preset/selected` 恢复 | 如不一致，重跑 `/mode <id>` 补记 |
-
-> [!CAUTION]
-> 不要在长任务中途切到极简模式：工具集变小后，原计划里的步骤可能无法继续执行。等任务收尾再切。
-
-已知限制：链式切换后立即采样，`standard` 偶见缺 `subagent`、PTC 偶见缺 `workflow`；下一次请求即恢复（实测 115/115）。这是 DSH preset 挂载内部的工具注册时序，不影响普通任务。
-
-## ❓ 常见问题
-
-<details>
-<summary>装完 chip 没出现 / 切了没生效？</summary>
-
-1. 确认 profile 名对得上：`dsh plugin --profile <name> ls | grep four-modes`。
-2. 客户端 bundle 只在页面加载时下发，**刷新页面**（Cmd/Ctrl+R）；仍不出现就重启 DSH。
-3. 改了 `index.js`（Host 半侧）必须重启 DSH，它不会热更新。
-
-</details>
-
-<details>
-<summary>菜单被输入框裁掉了？</summary>
-
-已修复：菜单通过 `createPortal` 渲染到 `document.body`（避免 composer 祖先的 transform/overflow 形成新的 containing block），下方空间不足时反向向上展开，并限制 `max-height` + 滚动。
-
-</details>
-
-<details>
-<summary>能设置「新会话默认模式」吗？</summary>
-
-不能。那是 DSH 自带设置（`agent-presets` 命名空间的 `default` 字段），与本插件正交。本插件只负责切换**当前会话**的模式。
-
-</details>
-
-<details>
-<summary>切换模式会顺手换掉模型吗？</summary>
-
-只有该模式记忆过模型时才会换，见[按模式记忆模型](#-按模式记忆模型)。没有记忆时模型保持不变。
-
-</details>
-
-<details>
-<summary>可以切自定义 preset 吗？</summary>
-
-可以。你自己在 `~/.dsh/.agent-presets/` 下建的 preset 会列在菜单里四个内置模式之后，`/mode <id>` 或显示名都能切换。
-
-</details>
-
-## 🧪 测试与验证
-
-```bash
-npm test               # Host 26 + 名册 32 + Client 7
-npm run test:browser   # 真实 Chrome DOM 集成 22（需本机或 CI 中的 Chrome）
-npm run test:all       # 全部 87 项
-```
-
-默认零依赖：只用 Node 内置模块与本机 Chrome。浏览器套件通过 CDP 驱动 headless Chrome，用真实鼠标/键盘事件走完整加载链路（`__ModuleLoader__.load → factory → apply`）。
-
-<details>
-<summary>展开：测试矩阵与覆盖范围（截至 2026-11-23）</summary>
-
-| 套件 | 覆盖 | 用例 |
-|---|---|---|
-| `test/host.test.mjs` | 命令注册、切换与事件落盘、turn 守卫、串行化、多会话隔离、log 补记、disposed 清理 | 26 |
-| `test/host.roster.test.mjs` | 名册读取失败、别名/大小写/空格/前缀解析、坏行过滤、自定义 preset 排序 | 32 |
-| `test/client.test.mjs` | 工厂注册、`inject`/`apply`、slot 注册、当前模式渲染、执行中禁用、模型记忆 | 7 |
-| `test/client.browser.mjs` | 真实 Chrome：菜单开合、portal、定位翻转、失败路径、乐观更新、跨会话隔离 | 22 |
-
-</details>
-
-## 📦 兼容性
-
-- DSH `>= 0.1.1-rc.2`（`engines.dsh`），Node `>= 20`。
-- 仅 Web 客户端（`dsh.client.platform: web`）；Host 半侧是纯 Node，无平台依赖。
-- 与 DSH 的 `agent-presets` 默认值设置正交；不要和其它注册 `/mode` 的 preset 切换插件同时安装。
-- 文案跟随 DSH 界面语言：`locale/zh.json` 与 `locale/en.json`。
-
-## 🛠️ 开发
-
-```text
-dsh-four-modes/
-├── index.js            Host 半侧：/mode 命令、名册解析、切换与串行化
-├── client.js           客户端半侧：输入框 chip、菜单、模型记忆
-├── cordis.patch.yml    profile bundle 补丁层
-├── locale/             zh / en 文案
-├── icon.svg
-├── test/               4 个套件，零依赖
-├── screenshots.json    市场截图声明（dsh-market / awesome-dsh-plugin 读取）
-├── docs/images/        README 素材
-└── .github/workflows/  CI（Node 22/24 单测 + 真实 Chrome 套件）
-```
-
-```bash
-# 以 link 方式装进 profile，改完即可观察
-dsh plugin --profile desktop add /absolute/path/to/dsh-four-modes
-
-npm test             # 单元测试
-npm run test:browser # 浏览器集成
-```
-
-- 改 `client.js`：`dsh-client-hmr` 自动重载；改 `index.js`：必须重启 DSH。
-- 发布新版本：更新 `package.json` 的 `version` → `git tag vX.Y.Z && git push --tags`。
-
-## 📄 License
-
-MIT © 2026 [chentao326](https://github.com/chentao326)。问题与建议请开 [Issue](https://github.com/chentao326/dsh-four-modes/issues)。
-
-> 参考实现：DSH 自带的 preset picker（`agentPresets.recompose` + `agent-preset/selected` + `startsRequestSeries`）。
+- 上游：[chentao326/dsh-four-modes](https://github.com/chentao326/dsh-four-modes)，原作者 chentao326。
+- 本 fork：[C-Joe1/dsh-four-modes](https://github.com/C-Joe1/dsh-four-modes)。
+- 配套插件：[dsh-composer-dock-row](https://github.com/C-Joe1/dsh-composer-dock-row)、[dsh-workspace-manager](https://github.com/C-Joe1/dsh-workspace-manager)。
+- 许可：[MIT](./LICENSE)。
