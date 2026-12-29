@@ -723,11 +723,21 @@ window.__ModuleLoader__.load({
           function onKeyDown(event) {
             if (event.key === 'Escape') setOpen(false)
           }
+          function onScroll(event) {
+            const target = event.target
+            if (target instanceof Element && target.closest('.dshfm-menu') !== null) return
+            setOpen(false)
+          }
+          function onResize() { setOpen(false) }
           document.addEventListener('mousedown', onPointerDown, true)
           document.addEventListener('keydown', onKeyDown, true)
+          window.addEventListener('scroll', onScroll, true)
+          window.addEventListener('resize', onResize)
           return () => {
             document.removeEventListener('mousedown', onPointerDown, true)
             document.removeEventListener('keydown', onKeyDown, true)
+            window.removeEventListener('scroll', onScroll, true)
+            window.removeEventListener('resize', onResize)
           }
         }, [open])
 
